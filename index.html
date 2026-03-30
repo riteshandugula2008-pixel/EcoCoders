@@ -1,0 +1,1201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>PriceCompare — Find Best Deals</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/@zxing/library@0.19.1/umd/index.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:#0f1117; --surface:#1a1d2e; --surface2:#20243a; --border:#2a2d3e;
+      --accent:#6366f1; --accent2:#8b5cf6; --green:#22c55e; --yellow:#f59e0b;
+      --red:#ef4444; --text:#e2e8f0; --text2:#94a3b8; --text3:#4b5563; --radius:14px;
+    }
+    body { background:var(--bg); color:var(--text); font-family:'Inter',sans-serif; min-height:100vh; }
+    body::before { content:''; position:fixed; inset:0; pointer-events:none; background:radial-gradient(ellipse 80% 50% at 50% 0%,rgba(99,102,241,.12),transparent); }
+    .wrap { max-width:900px; margin:0 auto; padding:0 1.25rem; position:relative; }
+
+    /* ── Header ── */
+    header { padding:2rem 0 1.5rem; text-align:center; border-bottom:1px solid var(--border); margin-bottom:2rem; position:relative; }
+    header h1 { font-size:clamp(1.8rem,5vw,3rem); font-weight:800; letter-spacing:-1.5px; color:#fff; }
+    header h1 span { background:linear-gradient(135deg,#6366f1,#8b5cf6); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
+    header p { color:var(--text2); margin-top:.5rem; font-size:.95rem; }
+    .header-actions { position:absolute; top:2rem; right:0; display:flex; gap:.6rem; }
+    .icon-btn { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:.5rem .75rem; cursor:pointer; font-size:.8rem; color:var(--text2); display:flex; align-items:center; gap:.35rem; transition:all .2s; position:relative; font-family:'Inter',sans-serif; }
+    .icon-btn:hover { border-color:var(--accent); color:var(--text); }
+    .badge { position:absolute; top:-6px; right:-6px; background:var(--red); color:#fff; font-size:.6rem; font-weight:800; border-radius:99px; min-width:17px; height:17px; align-items:center; justify-content:center; padding:0 3px; display:none; }
+    .badge.show { display:flex; }
+
+    /* ── Mode Toggle (Normal / Agent) ── */
+    .mode-toggle { display:flex; background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:.25rem; gap:.25rem; margin-bottom:1.25rem; }
+    .mode-btn { flex:1; padding:.5rem 1rem; border:none; border-radius:8px; font-size:.82rem; font-weight:600; cursor:pointer; transition:all .2s; font-family:'Inter',sans-serif; color:var(--text2); background:none; display:flex; align-items:center; justify-content:center; gap:.4rem; }
+    .mode-btn.active { background:var(--accent); color:#fff; }
+    .mode-btn:not(.active):hover { background:var(--surface2); color:var(--text); }
+
+    /* ── Search bar ── */
+    .search-wrap { display:flex; gap:.5rem; margin-bottom:.75rem; align-items:stretch; background:var(--surface); border:1.5px solid var(--border); border-radius:var(--radius); padding:.45rem .45rem .45rem .9rem; transition:border-color .2s,box-shadow .2s; }
+    .search-wrap:focus-within { border-color:var(--accent); box-shadow:0 0 0 3px rgba(99,102,241,.15); }
+    .search-wrap input { flex:1; background:transparent; border:none; color:var(--text); font-family:'Inter',sans-serif; font-size:.95rem; outline:none; min-width:0; }
+    .search-wrap input::placeholder { color:var(--text3); }
+    .scan-group { display:flex; gap:.35rem; align-items:center; }
+    .scan-btn { background:var(--surface2); border:1px solid var(--border); border-radius:9px; padding:.5rem .65rem; cursor:pointer; color:var(--text2); font-size:.8rem; display:flex; align-items:center; gap:.3rem; transition:all .2s; white-space:nowrap; font-family:'Inter',sans-serif; font-weight:600; flex-shrink:0; }
+    .scan-btn:hover { border-color:var(--accent); color:var(--accent); background:rgba(99,102,241,.1); }
+    .scan-btn svg { width:15px; height:15px; fill:currentColor; flex-shrink:0; }
+    .scan-divider { width:1px; height:24px; background:var(--border); flex-shrink:0; }
+    .search-submit { background:var(--accent); color:#fff; border:none; border-radius:10px; padding:.6rem 1.3rem; font-family:'Inter',sans-serif; font-weight:700; font-size:.88rem; cursor:pointer; transition:background .2s,transform .1s; white-space:nowrap; flex-shrink:0; }
+    .search-submit:hover { background:#7c3aed; }
+    .search-submit:active { transform:scale(.97); }
+    .search-submit:disabled { opacity:.5; cursor:not-allowed; }
+
+    /* ── Agent input ── */
+    .agent-wrap { display:none; margin-bottom:.75rem; }
+    .agent-wrap.show { display:block; }
+    .agent-textarea { width:100%; background:var(--surface); border:1.5px solid var(--border); border-radius:var(--radius); padding:1rem 1.1rem; color:var(--text); font-family:'Inter',sans-serif; font-size:.95rem; outline:none; resize:vertical; min-height:80px; line-height:1.5; transition:border-color .2s; }
+    .agent-textarea:focus { border-color:var(--accent); }
+    .agent-textarea::placeholder { color:var(--text3); }
+    .agent-examples { display:flex; gap:.4rem; flex-wrap:wrap; margin:.5rem 0; }
+    .agent-ex { background:none; border:1px solid rgba(99,102,241,.3); border-radius:20px; padding:.3rem .75rem; font-size:.74rem; color:var(--accent2); cursor:pointer; font-family:'Inter',sans-serif; transition:all .15s; }
+    .agent-ex:hover { background:rgba(99,102,241,.1); border-color:var(--accent); }
+    .agent-run-btn { background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#fff; border:none; border-radius:10px; padding:.65rem 1.5rem; font-family:'Inter',sans-serif; font-weight:700; font-size:.9rem; cursor:pointer; transition:opacity .2s; width:100%; margin-top:.5rem; }
+    .agent-run-btn:hover { opacity:.88; }
+    .agent-run-btn:disabled { opacity:.5; cursor:not-allowed; }
+
+    /* ── Agent Steps ── */
+    .agent-steps { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:1.1rem 1.25rem; margin-bottom:1.25rem; display:none; }
+    .agent-steps.show { display:block; }
+    .agent-steps-title { font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.8px; color:var(--accent2); margin-bottom:.85rem; }
+    .step-item { display:flex; align-items:center; gap:.75rem; padding:.4rem 0; font-size:.84rem; color:var(--text2); }
+    .step-icon { width:22px; height:22px; border-radius:50%; flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:.7rem; }
+    .step-icon.running { background:rgba(99,102,241,.2); border:2px solid var(--accent); animation:pulse 1s ease-in-out infinite; }
+    .step-icon.done { background:rgba(34,197,94,.2); border:2px solid var(--green); color:var(--green); }
+    .step-icon.pending { background:var(--surface2); border:2px solid var(--border); color:var(--text3); }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.5} }
+    .step-msg { flex:1; }
+    .step-msg.done-msg { color:var(--text); }
+
+    /* ── Price accuracy notice ── */
+    .price-notice { background:rgba(245,158,11,.07); border:1px solid rgba(245,158,11,.2); border-radius:10px; padding:.65rem 1rem; font-size:.78rem; color:var(--yellow); margin-bottom:1.25rem; display:none; }
+    .price-notice.show { display:flex; align-items:flex-start; gap:.5rem; }
+
+    /* ── Scanner modal ── */
+    .scanner-modal { position:fixed; inset:0; background:rgba(0,0,0,.8); backdrop-filter:blur(8px); z-index:500; display:flex; align-items:center; justify-content:center; opacity:0; pointer-events:none; transition:opacity .25s; }
+    .scanner-modal.open { opacity:1; pointer-events:all; }
+    .scanner-box { background:var(--surface); border:1px solid var(--border); border-radius:20px; padding:1.5rem; width:min(480px,94vw); position:relative; transform:scale(.95) translateY(10px); transition:transform .25s; }
+    .scanner-modal.open .scanner-box { transform:scale(1) translateY(0); }
+    .scanner-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:1.25rem; }
+    .scanner-title { font-size:1rem; font-weight:700; display:flex; align-items:center; gap:.5rem; }
+    .scanner-close { background:none; border:none; color:var(--text2); font-size:1.3rem; cursor:pointer; line-height:1; padding:.25rem; transition:color .15s; }
+    .scanner-close:hover { color:var(--text); }
+    .scanner-tabs { display:flex; gap:.4rem; background:var(--bg); border-radius:10px; padding:.3rem; margin-bottom:1.25rem; }
+    .scanner-tab { flex:1; background:none; border:none; border-radius:7px; padding:.5rem .6rem; font-size:.78rem; font-weight:600; color:var(--text2); cursor:pointer; transition:all .2s; font-family:'Inter',sans-serif; display:flex; align-items:center; justify-content:center; gap:.3rem; }
+    .scanner-tab svg { width:14px; height:14px; fill:currentColor; }
+    .scanner-tab.active { background:var(--accent); color:#fff; }
+    .scanner-tab:not(.active):hover { background:var(--surface2); color:var(--text); }
+    .tab-panel { display:none; }
+    .tab-panel.active { display:block; }
+    .camera-viewport { position:relative; width:100%; aspect-ratio:4/3; border-radius:12px; overflow:hidden; background:#000; }
+    .camera-viewport video { width:100%; height:100%; object-fit:cover; display:block; }
+    .scan-reticle { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none; }
+    .reticle-box { width:58%; aspect-ratio:1.5; position:relative; }
+    .reticle-box::before,.reticle-box::after,.reticle-inner::before,.reticle-inner::after { content:''; position:absolute; width:22px; height:22px; border-color:var(--accent); border-style:solid; border-width:0; }
+    .reticle-box::before { top:0; left:0; border-top-width:3px; border-left-width:3px; border-radius:4px 0 0 0; }
+    .reticle-box::after  { top:0; right:0; border-top-width:3px; border-right-width:3px; border-radius:0 4px 0 0; }
+    .reticle-inner::before { bottom:0; left:0; border-bottom-width:3px; border-left-width:3px; border-radius:0 0 0 4px; }
+    .reticle-inner::after  { bottom:0; right:0; border-bottom-width:3px; border-right-width:3px; border-radius:0 0 4px 0; }
+    .scan-laser { position:absolute; left:5%; right:5%; height:2px; background:linear-gradient(90deg,transparent,var(--accent),transparent); border-radius:2px; top:50%; animation:laserScan 2s ease-in-out infinite; box-shadow:0 0 8px rgba(99,102,241,.8); }
+    @keyframes laserScan { 0%,100%{top:15%;opacity:.4} 50%{top:85%;opacity:1} }
+    .scan-status { position:absolute; bottom:.75rem; left:50%; transform:translateX(-50%); background:rgba(0,0,0,.65); color:#fff; font-size:.72rem; padding:.3rem .75rem; border-radius:20px; white-space:nowrap; font-weight:500; }
+    .scan-status.detected { background:rgba(34,197,94,.8); }
+    .camera-error { display:none; flex-direction:column; align-items:center; justify-content:center; gap:.75rem; padding:2rem 1rem; text-align:center; color:var(--text2); font-size:.85rem; min-height:180px; }
+    .camera-controls { display:flex; gap:.5rem; margin-top:.75rem; flex-wrap:wrap; }
+    .cam-ctrl-btn { background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:.45rem .8rem; font-size:.75rem; font-weight:600; color:var(--text2); cursor:pointer; font-family:'Inter',sans-serif; transition:all .2s; display:flex; align-items:center; gap:.3rem; }
+    .cam-ctrl-btn:hover { border-color:var(--accent); color:var(--accent); }
+    .cam-ctrl-btn svg { width:13px; height:13px; fill:currentColor; }
+    .upload-zone { border:2px dashed var(--border); border-radius:12px; padding:2.5rem 1.5rem; text-align:center; cursor:pointer; transition:all .2s; position:relative; }
+    .upload-zone:hover,.upload-zone.dragging { border-color:var(--accent); background:rgba(99,102,241,.05); }
+    .upload-zone input[type="file"] { position:absolute; inset:0; opacity:0; cursor:pointer; }
+    .upload-icon { font-size:2.5rem; margin-bottom:.75rem; line-height:1; }
+    .upload-label { font-size:.9rem; font-weight:600; color:var(--text); margin-bottom:.25rem; }
+    .upload-sub { font-size:.75rem; color:var(--text2); }
+    .upload-preview { display:none; position:relative; border-radius:10px; overflow:hidden; background:#000; }
+    .upload-preview img { width:100%; max-height:260px; object-fit:contain; display:block; }
+    .upload-preview-actions { display:flex; gap:.5rem; margin-top:.75rem; }
+    /* ── Google Lens tab ── */
+    .lens-panel { display:flex; flex-direction:column; gap:.75rem; }
+    .lens-info { background:rgba(66,133,244,.08); border:1px solid rgba(66,133,244,.2); border-radius:10px; padding:.9rem 1rem; font-size:.82rem; color:var(--text2); line-height:1.6; }
+    .lens-info strong { color:#4285F4; }
+    .lens-upload-zone { border:2px dashed rgba(66,133,244,.4); border-radius:10px; padding:1.5rem; text-align:center; cursor:pointer; transition:all .2s; position:relative; background:rgba(66,133,244,.04); }
+    .lens-upload-zone:hover,.lens-upload-zone.dragging { border-color:#4285F4; background:rgba(66,133,244,.08); }
+    .lens-upload-zone input { position:absolute; inset:0; opacity:0; cursor:pointer; }
+    .lens-upload-zone p { font-size:.82rem; color:var(--text2); margin-top:.4rem; }
+    .lens-preview-wrap { position:relative; border-radius:10px; overflow:hidden; background:#000; }
+    .lens-preview-wrap img { width:100%; max-height:200px; object-fit:contain; display:block; }
+    .lens-analyzing { display:flex; align-items:center; gap:.5rem; padding:.6rem .8rem; background:rgba(66,133,244,.1); border-radius:8px; font-size:.8rem; color:#4285F4; }
+    .lens-spinner { width:14px; height:14px; border:2px solid rgba(66,133,244,.3); border-top-color:#4285F4; border-radius:50%; animation:spin .6s linear infinite; flex-shrink:0; }
+    .lens-identified { background:rgba(34,197,94,.08); border:1px solid rgba(34,197,94,.2); border-radius:8px; padding:.65rem .85rem; font-size:.82rem; color:var(--green); display:none; }
+    .lens-identified.show { display:flex; align-items:center; gap:.5rem; }
+    .lens-action-btns { display:flex; gap:.5rem; }
+    .lens-search-btn { flex:1; background:linear-gradient(135deg,#4285F4,#34A853); color:#fff; border:none; border-radius:10px; padding:.75rem 1rem; font-size:.88rem; font-weight:700; cursor:pointer; font-family:'Inter',sans-serif; transition:opacity .2s; }
+    .lens-search-btn:hover { opacity:.88; }
+    .lens-open-btn { display:flex; align-items:center; justify-content:center; gap:.5rem; background:var(--surface2); color:var(--text2); border:1px solid var(--border); border-radius:10px; padding:.75rem 1rem; font-size:.82rem; font-weight:600; cursor:pointer; font-family:'Inter',sans-serif; text-decoration:none; transition:all .2s; }
+    .lens-open-btn:hover { border-color:#4285F4; color:#4285F4; }
+    .scan-result-bar { display:none; align-items:center; gap:.75rem; background:rgba(34,197,94,.08); border:1px solid rgba(34,197,94,.25); border-radius:10px; padding:.75rem 1rem; margin-top:.75rem; }
+    .scan-result-bar.show { display:flex; }
+    .scan-result-label { font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.5px; color:var(--green); flex-shrink:0; }
+    .scan-result-val { font-family:'JetBrains Mono',monospace; font-size:.85rem; color:var(--text); flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .scan-use-btn { background:var(--green); color:#000; border:none; border-radius:7px; padding:.4rem .9rem; font-size:.78rem; font-weight:800; cursor:pointer; flex-shrink:0; font-family:'Inter',sans-serif; transition:background .15s; }
+    .scan-use-btn:hover { background:#16a34a; }
+
+    /* ── Suggestions ── */
+    .suggestions { display:flex; gap:.4rem; flex-wrap:wrap; margin-bottom:1.5rem; }
+    .sug { background:none; border:1px solid var(--border); border-radius:20px; padding:.3rem .75rem; font-size:.75rem; color:var(--text2); cursor:pointer; font-family:'Inter',sans-serif; transition:all .15s; }
+    .sug:hover { border-color:var(--accent); color:var(--accent); background:rgba(99,102,241,.08); }
+
+    /* ── PIN Checker ── */
+    .pin-checker { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:1rem 1.25rem; margin-bottom:1.5rem; display:flex; align-items:center; gap:.75rem; flex-wrap:wrap; }
+    .pin-label { font-size:.82rem; color:var(--text2); display:flex; align-items:center; gap:.35rem; white-space:nowrap; }
+    .pin-checker input { background:var(--bg); border:1.5px solid var(--border); border-radius:8px; padding:.45rem .75rem; color:var(--text); font-family:'JetBrains Mono',monospace; font-size:.88rem; width:130px; outline:none; letter-spacing:2px; transition:border-color .2s; }
+    .pin-checker input:focus { border-color:var(--accent); }
+    .pin-checker input::placeholder { color:var(--text3); letter-spacing:0; font-family:'Inter',sans-serif; }
+    .pin-check-btn { background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:.45rem 1rem; color:var(--text); font-size:.8rem; font-weight:600; cursor:pointer; transition:all .2s; white-space:nowrap; font-family:'Inter',sans-serif; }
+    .pin-check-btn:hover { border-color:var(--accent); color:var(--accent); }
+    .pin-result { font-size:.8rem; display:flex; align-items:center; gap:.35rem; padding:.3rem .7rem; border-radius:6px; font-weight:500; }
+    .pin-result.ok   { color:var(--green); background:rgba(34,197,94,.1); }
+    .pin-result.err  { color:var(--red);   background:rgba(239,68,68,.1); }
+    .pin-result.loading { color:var(--text2); background:rgba(148,163,184,.08); }
+
+    /* ── Loading ── */
+    #loading { display:none; text-align:center; padding:3rem 0; }
+    .spinner { width:36px; height:36px; border:3px solid var(--border); border-top-color:var(--accent); border-radius:50%; animation:spin .75s linear infinite; margin:0 auto .75rem; }
+    @keyframes spin { to{transform:rotate(360deg)} }
+    #loading p { color:var(--text2); font-size:.88rem; }
+    .error-box { background:rgba(239,68,68,.08); border:1px solid rgba(239,68,68,.25); border-radius:var(--radius); padding:1rem 1.25rem; color:var(--red); font-size:.88rem; margin-bottom:1.25rem; }
+
+    /* ── AI Card ── */
+    .ai-card { background:linear-gradient(135deg,rgba(99,102,241,.1),rgba(139,92,246,.1)); border:1px solid rgba(99,102,241,.3); border-radius:var(--radius); padding:1.25rem 1.4rem; margin-bottom:1.5rem; display:flex; gap:1rem; align-items:flex-start; }
+    .ai-icon { font-size:1.5rem; flex-shrink:0; margin-top:.1rem; }
+    .ai-label { font-family:'JetBrains Mono',monospace; font-size:.65rem; font-weight:600; letter-spacing:1px; text-transform:uppercase; color:var(--accent2); margin-bottom:.35rem; }
+    .ai-text { font-size:.9rem; line-height:1.6; color:var(--text); }
+    .results-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:1rem; }
+    .results-header h2 { font-size:.8rem; font-weight:700; text-transform:uppercase; letter-spacing:.8px; color:var(--text3); }
+    .results-count { font-family:'JetBrains Mono',monospace; font-size:.72rem; color:var(--text2); }
+
+    /* ── Product Cards ── */
+    .products { display:grid; gap:.85rem; }
+    .product-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:1.1rem 1.25rem; display:flex; gap:1rem; align-items:flex-start; transition:border-color .2s,transform .15s,box-shadow .2s; position:relative; overflow:hidden; animation:fadeUp .3s ease both; }
+    @keyframes fadeUp { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+    .product-card:hover { border-color:rgba(99,102,241,.4); transform:translateY(-2px); box-shadow:0 8px 24px rgba(0,0,0,.4); }
+    .product-card.best::before { content:''; position:absolute; top:0; left:0; right:0; height:3px; background:linear-gradient(90deg,var(--green),#16a34a); }
+    .product-card.best { border-color:rgba(34,197,94,.3); }
+    .thumb { width:72px; height:72px; border-radius:10px; object-fit:contain; background:#12141f; flex-shrink:0; padding:4px; }
+    .thumb-ph { width:72px; height:72px; border-radius:10px; background:#12141f; flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:1.5rem; color:var(--text3); }
+    .card-body { flex:1; min-width:0; }
+    .card-top { display:flex; align-items:flex-start; justify-content:space-between; gap:.75rem; flex-wrap:wrap; }
+    .card-title { font-size:.9rem; font-weight:600; line-height:1.4; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+    .best-badge { background:var(--green); color:#000; font-size:.65rem; font-weight:800; padding:.2rem .55rem; border-radius:5px; white-space:nowrap; flex-shrink:0; }
+    .card-meta { display:flex; align-items:center; gap:1rem; margin-top:.65rem; flex-wrap:wrap; }
+    .store-tag { font-size:.74rem; font-weight:600; color:var(--accent2); background:rgba(139,92,246,.1); padding:.2rem .55rem; border-radius:5px; }
+    .meta-item { font-size:.76rem; color:var(--text2); display:flex; align-items:center; gap:.25rem; }
+    .stars { color:var(--yellow); font-size:.78rem; }
+    .delivery-tag { font-size:.72rem; color:var(--green); }
+    .card-footer { display:flex; align-items:center; justify-content:space-between; margin-top:.75rem; gap:.6rem; flex-wrap:wrap; }
+    .price-block { display:flex; flex-direction:column; gap:.1rem; }
+    .price { font-size:1.35rem; font-weight:800; color:var(--green); transition:all .3s; }
+    .price-original { font-size:.8rem; color:var(--text3); text-decoration:line-through; display:none; }
+    .price-saving { font-size:.72rem; color:var(--yellow); font-weight:600; display:none; }
+    .price-block.offer-applied .price { color:#facc15; }
+    .price-block.offer-applied .price-original { display:block; }
+    .price-block.offer-applied .price-saving { display:block; }
+    /* Price accuracy badge */
+    .price-source { font-size:.62rem; color:var(--text3); display:flex; align-items:center; gap:.25rem; margin-top:.15rem; }
+    .price-live-dot { width:6px; height:6px; border-radius:50%; background:var(--green); display:inline-block; }
+    .card-actions { display:flex; gap:.45rem; align-items:center; flex-wrap:wrap; }
+    .view-btn { display:inline-flex; align-items:center; gap:.3rem; padding:.45rem 1rem; background:var(--accent); color:#fff; border-radius:8px; font-size:.78rem; font-weight:600; text-decoration:none; transition:background .15s; white-space:nowrap; cursor:pointer; border:none; font-family:'Inter',sans-serif; }
+    .view-btn:hover { background:#7c3aed; }
+    .wish-btn,.cart-btn { display:inline-flex; align-items:center; gap:.28rem; padding:.45rem .8rem; border-radius:8px; font-size:.78rem; font-weight:600; cursor:pointer; transition:all .2s; white-space:nowrap; border:1.5px solid var(--border); background:transparent; color:var(--text2); font-family:'Inter',sans-serif; }
+    .wish-btn:hover,.wish-btn.active { border-color:var(--red); color:var(--red); background:rgba(239,68,68,.08); }
+    .cart-btn:hover { border-color:var(--green); color:var(--green); background:rgba(34,197,94,.08); }
+    .cart-btn.added { border-color:var(--green); color:var(--green); background:rgba(34,197,94,.12); }
+
+    /* ── Bank Offers ── */
+    .offers-section { margin-top:.9rem; border-top:1px solid var(--border); padding-top:.75rem; }
+    .offers-toggle { display:flex; align-items:center; gap:.5rem; cursor:pointer; user-select:none; width:fit-content; padding:.3rem 0; }
+    .offers-toggle:hover .offers-toggle-label { color:var(--text); }
+    .offers-badge { background:linear-gradient(135deg,#f59e0b,#f97316); color:#000; font-size:.62rem; font-weight:800; padding:.15rem .5rem; border-radius:5px; letter-spacing:.3px; }
+    .offers-toggle-label { font-size:.78rem; font-weight:600; color:var(--text2); transition:color .15s; }
+    .offers-toggle-arrow { font-size:.7rem; color:var(--text3); transition:transform .2s; margin-left:auto; }
+    .offers-toggle.open .offers-toggle-arrow { transform:rotate(180deg); }
+    .offers-loading { display:flex; align-items:center; gap:.5rem; padding:.6rem 0; font-size:.78rem; color:var(--text2); }
+    .offers-spinner { width:14px; height:14px; border:2px solid var(--border); border-top-color:var(--yellow); border-radius:50%; animation:spin .6s linear infinite; flex-shrink:0; }
+    .offers-list { display:flex; flex-direction:column; gap:.45rem; margin-top:.6rem; }
+    .offer-card { display:flex; align-items:center; gap:.75rem; background:var(--surface2); border:1.5px solid var(--border); border-radius:10px; padding:.6rem .9rem; cursor:pointer; transition:all .2s; position:relative; overflow:hidden; }
+    .offer-card::before { content:''; position:absolute; left:0; top:0; bottom:0; width:3px; background:var(--bank-color,#6366f1); }
+    .offer-card:hover { border-color:var(--bank-color,#6366f1); transform:translateX(2px); background:rgba(255,255,255,.03); }
+    .offer-card.selected { border-color:var(--bank-color,#6366f1); background:rgba(255,255,255,.05); }
+    .offer-card.selected::after { content:'✓'; position:absolute; right:.7rem; top:50%; transform:translateY(-50%); color:var(--green); font-size:.85rem; font-weight:800; }
+    .offer-bank-dot { width:28px; height:28px; border-radius:7px; flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:.65rem; font-weight:800; color:#fff; letter-spacing:-.3px; }
+    .offer-info { flex:1; min-width:0; }
+    .offer-bank-name { font-size:.75rem; font-weight:700; color:var(--text); }
+    .offer-label { font-size:.72rem; color:var(--text2); margin-top:.1rem; }
+    .offer-detail { font-size:.68rem; color:var(--text3); margin-top:.1rem; }
+    .offer-saving-chip { font-size:.7rem; font-weight:700; color:#000; background:var(--yellow); padding:.15rem .5rem; border-radius:5px; white-space:nowrap; flex-shrink:0; }
+
+    /* ── Panels ── */
+    .panel-overlay { position:fixed; inset:0; background:rgba(0,0,0,.55); z-index:100; opacity:0; pointer-events:none; transition:opacity .25s; }
+    .panel-overlay.open { opacity:1; pointer-events:all; }
+    .panel { position:fixed; top:0; right:0; bottom:0; width:min(420px,95vw); background:#13161f; border-left:1px solid var(--border); z-index:101; transform:translateX(100%); transition:transform .3s cubic-bezier(.4,0,.2,1); display:flex; flex-direction:column; }
+    .panel.open { transform:translateX(0); }
+    .panel-header { padding:1.25rem 1.4rem; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; }
+    .panel-header h3 { font-size:1rem; font-weight:700; }
+    .panel-close { background:none; border:none; color:var(--text2); font-size:1.3rem; cursor:pointer; padding:.2rem; line-height:1; transition:color .15s; }
+    .panel-close:hover { color:var(--text); }
+    .panel-body { flex:1; overflow-y:auto; padding:1rem 1.4rem; }
+    .panel-empty { text-align:center; padding:3rem 1rem; color:var(--text3); }
+    .panel-empty .empty-icon { font-size:2.5rem; margin-bottom:.75rem; }
+    .panel-item { display:flex; gap:.75rem; align-items:flex-start; padding:.9rem 0; border-bottom:1px solid var(--border); }
+    .panel-item:last-child { border-bottom:none; }
+    .panel-thumb { width:52px; height:52px; border-radius:8px; background:var(--surface); flex-shrink:0; object-fit:contain; padding:3px; }
+    .panel-thumb-ph { width:52px; height:52px; border-radius:8px; background:var(--surface); flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:1.2rem; }
+    .panel-item-info { flex:1; min-width:0; }
+    .panel-item-title { font-size:.82rem; font-weight:600; line-height:1.4; margin-bottom:.25rem; }
+    .panel-item-store { font-size:.72rem; color:var(--accent2); }
+    .panel-item-price { font-size:.92rem; font-weight:700; color:var(--green); margin-top:.2rem; }
+    .panel-item-actions { display:flex; gap:.4rem; margin-top:.4rem; }
+    .panel-small-btn { font-size:.7rem; padding:.25rem .6rem; border-radius:6px; cursor:pointer; border:1px solid var(--border); background:none; color:var(--text2); transition:all .15s; font-family:'Inter',sans-serif; }
+    .panel-small-btn:hover { border-color:var(--accent); color:var(--accent); }
+    .panel-small-btn.danger:hover { border-color:var(--red); color:var(--red); }
+    .cart-footer { padding:1.1rem 1.4rem; border-top:1px solid var(--border); background:var(--surface); }
+    .cart-total { display:flex; justify-content:space-between; margin-bottom:.85rem; }
+    .cart-total-label { font-size:.85rem; color:var(--text2); }
+    .cart-total-val { font-size:1.05rem; font-weight:800; color:var(--green); }
+    .checkout-btn { width:100%; background:var(--accent); color:#fff; border:none; border-radius:10px; padding:.8rem; font-size:.9rem; font-weight:700; cursor:pointer; transition:background .2s; font-family:'Inter',sans-serif; }
+    .checkout-btn:hover { background:#7c3aed; }
+    .toast { position:fixed; bottom:1.5rem; left:50%; transform:translateX(-50%) translateY(30px); background:var(--surface2); border:1px solid var(--border); border-radius:10px; padding:.65rem 1.2rem; font-size:.82rem; color:var(--text); font-weight:500; opacity:0; transition:all .3s; z-index:600; white-space:nowrap; display:flex; align-items:center; gap:.5rem; pointer-events:none; }
+    .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+    footer { text-align:center; padding:2rem 0; font-family:'JetBrains Mono',monospace; font-size:.68rem; color:var(--text3); border-top:1px solid var(--border); margin-top:3rem; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>Price<span>Compare</span></h1>
+    <p>AI-powered · Real-time prices · Agentic search · Image &amp; Barcode scan</p>
+    <div class="header-actions">
+      <button class="icon-btn" onclick="openPanel('wishlist')">
+        ♡ Wishlist <span class="badge" id="wishBadge">0</span>
+      </button>
+      <button class="icon-btn" onclick="openPanel('cart')">
+        🛒 Cart <span class="badge" id="cartBadge">0</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Mode Toggle -->
+  <div class="mode-toggle">
+    <button class="mode-btn active" id="modeSearch" onclick="setMode('search')">
+      🔍 Search Mode
+    </button>
+    <button class="mode-btn" id="modeAgent" onclick="setMode('agent')">
+      🤖 Agentic Mode — Auto-research
+    </button>
+  </div>
+
+  <!-- Normal Search UI -->
+  <div id="searchUI">
+    <div class="search-wrap">
+      <input type="text" id="searchInput" placeholder="Search product name, paste URL, or scan barcode…" autocomplete="off"
+             onkeydown="if(event.key==='Enter')searchProducts()"/>
+      <div class="scan-group">
+        <button class="scan-btn" onclick="openScanner('barcode')" title="Scan barcode">
+          <svg viewBox="0 0 24 24"><path d="M1 6h2v12H1V6zm3 0h1v12H4V6zm2 0h2v12H6V6zm3 0h1v12H9V6zm2 0h3v12h-3V6zm4 0h1v12h-1V6zm2 0h2v12h-2V6zm3 0h1v12h-1V6z"/></svg>
+          Scan
+        </button>
+        <button class="scan-btn" onclick="openScanner('upload')" title="Upload photo">
+          <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+          Photo
+        </button>
+        <button class="scan-btn" onclick="openScanner('lens')" title="Google Lens AI search">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8" stroke="currentColor" stroke-width="2" fill="none"/><path d="m21 21-4.35-4.35" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
+          Lens
+        </button>
+      </div>
+      <div class="scan-divider"></div>
+      <button class="search-submit" id="searchBtn" onclick="searchProducts()">Compare →</button>
+    </div>
+    <div class="suggestions">
+      <button class="sug" onclick="quickSearch(this)">boAt Rockerz 255</button>
+      <button class="sug" onclick="quickSearch(this)">Samsung Galaxy S25 Ultra</button>
+      <button class="sug" onclick="quickSearch(this)">iPhone 15 128GB</button>
+      <button class="sug" onclick="quickSearch(this)">OnePlus Buds Z2</button>
+      <button class="sug" onclick="quickSearch(this)">Logitech MX Master 3</button>
+    </div>
+  </div>
+
+  <!-- Agentic Mode UI -->
+  <div class="agent-wrap" id="agentUI">
+    <textarea class="agent-textarea" id="agentInput"
+      placeholder="Describe what you need, e.g.&#10;• Find the best wireless earphones under ₹2000 with good bass&#10;• Compare iPhone 15 vs Samsung S25 prices across all stores&#10;• I need a gaming laptop under ₹60,000 with at least RTX 3050"
+      onkeydown="if(event.ctrlKey&&event.key==='Enter')runAgent()"></textarea>
+    <div class="agent-examples">
+      <button class="agent-ex" onclick="setAgentTask(this)">Best earphones under ₹2000</button>
+      <button class="agent-ex" onclick="setAgentTask(this)">Compare OnePlus vs Realme phones ₹15000</button>
+      <button class="agent-ex" onclick="setAgentTask(this)">Cheapest Samsung TV 43 inch</button>
+      <button class="agent-ex" onclick="setAgentTask(this)">Gaming laptop ₹60000 RTX GPU</button>
+    </div>
+    <button class="agent-run-btn" id="agentBtn" onclick="runAgent()">🤖 Run Agent Research →</button>
+  </div>
+
+  <!-- Agent Steps Display -->
+  <div class="agent-steps" id="agentSteps">
+    <div class="agent-steps-title">🤖 Agent Working…</div>
+    <div id="stepsContainer"></div>
+  </div>
+
+  <!-- Price accuracy notice -->
+  <div class="price-notice" id="priceNotice">
+    ℹ️ <span>Prices are from live Google Shopping data. Tap <strong>"View on Store"</strong> to see the exact price on the retailer's page — occasional minor differences may occur due to sale timing.</span>
+  </div>
+
+  <!-- PIN Checker -->
+  <div class="pin-checker" id="pinCheckerBox" style="display:none;">
+    <span class="pin-label">📍 Check delivery to PIN</span>
+    <input type="text" id="pinInput" maxlength="6" placeholder="e.g. 500001" inputmode="numeric"
+           oninput="this.value=this.value.replace(/\D/g,'').slice(0,6)"
+           onkeydown="if(event.key==='Enter')checkPinDelivery()"/>
+    <button class="pin-check-btn" onclick="checkPinDelivery()">Check →</button>
+    <span id="pinResult" class="pin-result" style="display:none;"></span>
+  </div>
+
+  <div id="loading"><div class="spinner"></div><p id="loadingMsg">Searching across platforms…</p></div>
+  <div id="results"></div>
+</div>
+
+<!-- SCANNER MODAL -->
+<div class="scanner-modal" id="scannerModal" onclick="handleModalClick(event)">
+  <div class="scanner-box" id="scannerBox">
+    <div class="scanner-header">
+      <div class="scanner-title">
+        <svg viewBox="0 0 24 24" style="width:18px;height:18px;fill:var(--accent2)"><path d="M1 6h2v12H1V6zm3 0h1v12H4V6zm2 0h2v12H6V6zm3 0h1v12H9V6zm2 0h3v12h-3V6zm4 0h1v12h-1V6zm2 0h2v12h-2V6zm3 0h1v12h-1V6z"/></svg>
+        Scan &amp; Search
+      </div>
+      <button class="scanner-close" onclick="closeScanner()">✕</button>
+    </div>
+    <div class="scanner-tabs">
+      <button class="scanner-tab active" id="tab-barcode" onclick="switchTab('barcode')">
+        <svg viewBox="0 0 24 24"><path d="M1 6h2v12H1V6zm3 0h1v12H4V6zm2 0h2v12H6V6zm3 0h1v12H9V6zm2 0h3v12h-3V6zm4 0h1v12h-1V6zm2 0h2v12h-2V6zm3 0h1v12h-1V6z"/></svg>
+        Barcode
+      </button>
+      <button class="scanner-tab" id="tab-upload" onclick="switchTab('upload')">
+        <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+        Upload Photo
+      </button>
+      <button class="scanner-tab" id="tab-lens" onclick="switchTab('lens')">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8" stroke="currentColor" stroke-width="2" fill="none"/><path d="m21 21-4.35-4.35" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
+        AI Lens
+      </button>
+    </div>
+
+    <!-- Barcode tab -->
+    <div class="tab-panel active" id="panel-barcode">
+      <div class="camera-viewport" id="cameraViewport">
+        <video id="cameraVideo" playsinline muted autoplay></video>
+        <div class="scan-reticle"><div class="reticle-box"><div class="reticle-inner"></div><div class="scan-laser"></div></div></div>
+        <div class="scan-status" id="scanStatus">Point camera at barcode</div>
+      </div>
+      <div class="camera-error" id="cameraError">
+        <svg viewBox="0 0 24 24" style="width:36px;height:36px;fill:var(--text3)"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+        <div><strong>Camera not available</strong><br>Allow camera access, or use Upload Photo tab instead.</div>
+      </div>
+      <div class="camera-controls" id="cameraControls">
+        <button class="cam-ctrl-btn" onclick="switchCamera()">
+          <svg viewBox="0 0 24 24"><path d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>
+          Flip Camera
+        </button>
+        <button class="cam-ctrl-btn" onclick="toggleTorch()" id="torchBtn" style="display:none;">🔦 Torch</button>
+      </div>
+    </div>
+
+    <!-- Upload tab — FIXED: now uses /api/image-search for full price comparison -->
+    <div class="tab-panel" id="panel-upload">
+      <div class="upload-zone" id="uploadZone"
+           ondragover="event.preventDefault();this.classList.add('dragging')"
+           ondragleave="this.classList.remove('dragging')"
+           ondrop="handleDrop(event)">
+        <input type="file" accept="image/*" onchange="handleFileUpload(event)"/>
+        <div class="upload-icon">📷</div>
+        <div class="upload-label">Drop a product photo or tap to choose</div>
+        <div class="upload-sub">AI identifies product → searches all stores for price comparison</div>
+      </div>
+      <div class="upload-preview" id="uploadPreview">
+        <img id="previewImg" src="" alt=""/>
+        <div class="upload-preview-actions">
+          <button class="cam-ctrl-btn" onclick="analyzeAndSearchImage()">
+            🔍 Identify &amp; Compare Prices
+          </button>
+          <button class="cam-ctrl-btn" onclick="resetUpload()">Clear</button>
+        </div>
+      </div>
+      <div id="uploadAnalyzing" class="lens-analyzing" style="display:none;margin-top:.75rem;">
+        <div class="lens-spinner"></div>
+        <span id="uploadAnalyzingMsg">AI identifying product…</span>
+      </div>
+    </div>
+
+    <!-- Google Lens tab — FIXED: image upload → Gemini AI → full price comparison -->
+    <div class="tab-panel" id="panel-lens">
+      <div class="lens-panel">
+        <div class="lens-info">
+          <strong>AI Lens Search</strong> — upload any product photo. Our AI identifies it precisely and searches <em>all stores in real-time</em> for the best price.
+        </div>
+        <div id="lensUploadZone" class="lens-upload-zone"
+             ondragover="event.preventDefault();this.classList.add('dragging')"
+             ondragleave="this.classList.remove('dragging')"
+             ondrop="handleLensDrop(event)">
+          <input type="file" accept="image/*" onchange="handleLensUpload(event)"/>
+          <div style="font-size:2rem;margin-bottom:.4rem">📸</div>
+          <div style="font-size:.88rem;font-weight:600;color:var(--text)">Upload product photo</div>
+          <p>AI identifies → searches all stores instantly</p>
+        </div>
+        <div id="lensPreviewWrap" class="lens-preview-wrap" style="display:none;">
+          <img id="lensPreviewImg" src="" alt=""/>
+        </div>
+        <div id="lensAnalyzing" class="lens-analyzing" style="display:none;">
+          <div class="lens-spinner"></div>
+          <span id="lensAnalyzingMsg">AI identifying product…</span>
+        </div>
+        <div id="lensIdentified" class="lens-identified">
+          ✓ Identified: <strong id="lensProductName"></strong>
+        </div>
+        <div class="lens-action-btns">
+          <button class="lens-search-btn" id="lensSearchBtn" onclick="searchFromLens()" style="display:none;">
+            🔍 Compare Prices Now →
+          </button>
+          <a href="https://lens.google.com" target="_blank" rel="noopener" class="lens-open-btn">
+            Open Google Lens ↗
+          </a>
+        </div>
+        <div style="margin-top:.5rem;color:var(--text3);font-size:.75rem;text-align:center">— or paste from Google Lens —</div>
+        <input type="text" id="lensInput" placeholder="Paste product name here…"
+               style="width:100%;background:var(--surface2);border:1.5px solid var(--border);border-radius:10px;padding:.75rem 1rem;color:var(--text);font-family:'Inter',sans-serif;font-size:.88rem;outline:none;margin-top:.25rem;"
+               onkeydown="if(event.key==='Enter')searchFromLensInput()"
+               onfocus="this.style.borderColor='var(--accent)'" onblur="this.style.borderColor='var(--border)'"/>
+        <button class="search-submit" style="width:100%;margin-top:.4rem;" onclick="searchFromLensInput()">Search This Product →</button>
+      </div>
+    </div>
+
+    <div class="scan-result-bar" id="scanResultBar">
+      <span class="scan-result-label">Found</span>
+      <span class="scan-result-val" id="scanResultVal">—</span>
+      <button class="scan-use-btn" onclick="useScannedResult()">Search →</button>
+    </div>
+  </div>
+</div>
+
+<!-- Wishlist Panel -->
+<div class="panel-overlay" id="wishOverlay" onclick="closePanel('wishlist')"></div>
+<div class="panel" id="wishPanel">
+  <div class="panel-header"><h3>♡ Wishlist</h3><button class="panel-close" onclick="closePanel('wishlist')">✕</button></div>
+  <div class="panel-body" id="wishBody"></div>
+</div>
+
+<!-- Cart Panel -->
+<div class="panel-overlay" id="cartOverlay" onclick="closePanel('cart')"></div>
+<div class="panel" id="cartPanel">
+  <div class="panel-header"><h3>🛒 Cart</h3><button class="panel-close" onclick="closePanel('cart')">✕</button></div>
+  <div class="panel-body" id="cartBody"></div>
+  <div class="cart-footer" id="cartFooter" style="display:none;">
+    <div class="cart-total"><span class="cart-total-label">Total (est.)</span><span class="cart-total-val" id="cartTotal">—</span></div>
+    <button class="checkout-btn" onclick="proceedCheckout()">Go to Best Store →</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<footer><div class="wrap">PriceCompare · Powered by SerpAPI live data + Google Gemini · Prices updated in real-time</div></footer>
+
+<script>
+// ═══════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════
+let lastResults=[], wishlist=[], cart=[], currentMode='search';
+try{ const s=JSON.parse(localStorage.getItem('pc_state')||'{}'); wishlist=s.wishlist||[]; cart=s.cart||[]; }catch(_){}
+function saveState(){ try{ localStorage.setItem('pc_state',JSON.stringify({wishlist,cart})); }catch(_){} }
+renderWishlist(); renderCart(); updateBadges();
+
+// ═══════════════════════════════════════
+// MODE TOGGLE
+// ═══════════════════════════════════════
+function setMode(m){
+  currentMode=m;
+  document.getElementById('modeSearch').classList.toggle('active',m==='search');
+  document.getElementById('modeAgent').classList.toggle('active',m==='agent');
+  document.getElementById('searchUI').style.display=m==='search'?'block':'none';
+  document.getElementById('agentUI').classList.toggle('show',m==='agent');
+  if(m==='agent') document.getElementById('agentInput').focus();
+  document.getElementById('results').innerHTML='';
+  document.getElementById('priceNotice').classList.remove('show');
+  document.getElementById('agentSteps').classList.remove('show');
+  document.getElementById('pinCheckerBox').style.display='none';
+}
+function setAgentTask(btn){ document.getElementById('agentInput').value=btn.textContent; }
+
+// ═══════════════════════════════════════
+// SCANNER
+// ═══════════════════════════════════════
+let scannerOpen=false, currentTab='barcode', cameraStream=null, codeReader=null;
+let facingMode='environment', torchOn=false, scanDebounce=null, lastScanned='';
+
+function openScanner(tab){ document.getElementById('scannerModal').classList.add('open'); scannerOpen=true; switchTab(tab||'barcode'); }
+function closeScanner(){ document.getElementById('scannerModal').classList.remove('open'); scannerOpen=false; stopCamera(); hideScanResult(); }
+function handleModalClick(e){ if(e.target===document.getElementById('scannerModal')) closeScanner(); }
+
+function switchTab(tab){
+  currentTab=tab;
+  ['barcode','upload','lens'].forEach(t=>{
+    document.getElementById('tab-'+t).classList.toggle('active',t===tab);
+    document.getElementById('panel-'+t).classList.toggle('active',t===tab);
+  });
+  if(tab==='barcode') startCamera(); else stopCamera();
+}
+
+async function startCamera(){
+  const viewport=document.getElementById('cameraViewport');
+  const errEl=document.getElementById('cameraError');
+  const ctrlEl=document.getElementById('cameraControls');
+  const video=document.getElementById('cameraVideo');
+  viewport.style.display='block'; errEl.style.display='none'; ctrlEl.style.display='flex';
+  try{
+    if(cameraStream) stopCamera();
+    cameraStream=await navigator.mediaDevices.getUserMedia({video:{facingMode,width:{ideal:1280},height:{ideal:720}}});
+    video.srcObject=cameraStream;
+    const track=cameraStream.getVideoTracks()[0];
+    const caps=track.getCapabilities?track.getCapabilities():{};
+    document.getElementById('torchBtn').style.display=caps.torch?'flex':'none';
+    startBarcodeReader(video);
+  }catch(err){ viewport.style.display='none'; errEl.style.display='flex'; ctrlEl.style.display='none'; }
+}
+function stopCamera(){
+  if(codeReader){ try{codeReader.reset();}catch(_){} codeReader=null; }
+  if(cameraStream){ cameraStream.getTracks().forEach(t=>t.stop()); cameraStream=null; }
+}
+function startBarcodeReader(video){
+  if(typeof ZXing==='undefined'){ setScanStatus('Barcode library loading…'); return; }
+  try{
+    const hints=new Map();
+    hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.EAN_13,ZXing.BarcodeFormat.EAN_8,ZXing.BarcodeFormat.UPC_A,ZXing.BarcodeFormat.CODE_128,ZXing.BarcodeFormat.QR_CODE]);
+    hints.set(ZXing.DecodeHintType.TRY_HARDER,true);
+    codeReader=new ZXing.BrowserMultiFormatReader(hints);
+    setScanStatus('Point camera at barcode');
+    codeReader.decodeFromVideoElement(video,(result,err)=>{
+      if(result){ const text=result.getText(); if(text!==lastScanned){ lastScanned=text; onBarcodeDetected(text); } }
+    });
+  }catch(e){ setScanStatus('Scanner unavailable'); }
+}
+function onBarcodeDetected(code){
+  clearTimeout(scanDebounce);
+  setScanStatus('✓ Barcode detected!',true);
+  scanDebounce=setTimeout(async()=>{
+    const name=await lookupBarcode(code);
+    showScanResult(name||code);
+    setScanStatus('✓ Ready',true);
+    showToast('📦 Barcode scanned!');
+  },200);
+}
+async function lookupBarcode(barcode){
+  try{ const r=await fetch(`https://world.openfoodfacts.org/api/v0/product/${barcode}.json`); const d=await r.json(); if(d.status===1&&d.product?.product_name) return d.product.product_name; }catch(_){}
+  try{ const r2=await fetch(`https://api.upcitemdb.com/prod/trial/lookup?upc=${barcode}`); const d2=await r2.json(); if(d2.items?.[0]?.title) return d2.items[0].title; }catch(_){}
+  return barcode;
+}
+function setScanStatus(msg,detected=false){ const el=document.getElementById('scanStatus'); el.textContent=msg; el.classList.toggle('detected',detected); }
+function switchCamera(){ facingMode=facingMode==='environment'?'user':'environment'; startCamera(); }
+async function toggleTorch(){
+  if(!cameraStream) return;
+  const track=cameraStream.getVideoTracks()[0];
+  torchOn=!torchOn;
+  try{ await track.applyConstraints({advanced:[{torch:torchOn}]}); showToast(torchOn?'🔦 Torch on':'Torch off'); }catch(_){ showToast('Torch not supported'); }
+}
+
+// ═══════════════════════════════════════
+// UPLOAD TAB — FIXED: full image search
+// ═══════════════════════════════════════
+let uploadedImageData=null;
+function handleFileUpload(e){ const f=e.target.files[0]; if(f) processImageFile(f); }
+function handleDrop(e){ e.preventDefault(); document.getElementById('uploadZone').classList.remove('dragging'); const f=e.dataTransfer.files[0]; if(f&&f.type.startsWith('image/')) processImageFile(f); }
+
+function processImageFile(file){
+  const reader=new FileReader();
+  reader.onload=ev=>{
+    uploadedImageData=ev.target.result;
+    document.getElementById('previewImg').src=uploadedImageData;
+    document.getElementById('uploadZone').style.display='none';
+    document.getElementById('uploadPreview').style.display='block';
+    // Try barcode first
+    tryDecodeFromImage(uploadedImageData);
+  };
+  reader.readAsDataURL(file);
+}
+
+function resetUpload(){
+  uploadedImageData=null;
+  document.getElementById('previewImg').src='';
+  document.getElementById('uploadZone').style.display='block';
+  document.getElementById('uploadPreview').style.display='none';
+  document.getElementById('uploadAnalyzing').style.display='none';
+  hideScanResult();
+}
+
+async function tryDecodeFromImage(dataUrl){
+  if(typeof ZXing!=='undefined'){
+    try{
+      const reader=new ZXing.BrowserMultiFormatReader();
+      const img=new Image(); img.src=dataUrl;
+      await new Promise(r=>{ img.onload=r; img.onerror=r; });
+      const result=await reader.decodeFromImageElement(img).catch(()=>null);
+      if(result){ const name=await lookupBarcode(result.getText()); showScanResult(name||result.getText()); showToast('📦 Barcode found!'); return; }
+    }catch(_){}
+  }
+  // If no barcode, show hint to click identify
+  showToast('✓ Photo loaded — click "Identify & Compare Prices"');
+}
+
+// FIXED: Full image search — identify product then search all stores
+async function analyzeAndSearchImage(){
+  if(!uploadedImageData){ showToast('Please upload a photo first'); return; }
+  document.getElementById('uploadAnalyzing').style.display='flex';
+  document.getElementById('uploadAnalyzingMsg').textContent='AI identifying product…';
+  try{
+    const base64=uploadedImageData.split(',')[1];
+    const mediaType=uploadedImageData.match(/data:(image\/\w+);/)?.[1]||'image/jpeg';
+
+    // Call new /api/image-search — identifies + searches all stores
+    const resp=await fetch('/api/image-search',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({image:base64,mediaType})
+    });
+    const d=await resp.json();
+    document.getElementById('uploadAnalyzing').style.display='none';
+
+    if(d.identified){
+      showToast(`✓ Identified: ${d.identified}`);
+      document.getElementById('searchInput').value=d.identified;
+      closeScanner();
+      // Directly render the image search results
+      if(d.results&&d.results.length>0){
+        const products=d.results.map((p,i)=>({...p,id:'img_'+i}));
+        lastResults=products;
+        renderResults(d.identified, d.aiSummary||'', products);
+        document.getElementById('priceNotice').classList.add('show');
+        document.getElementById('pinCheckerBox').style.display='flex';
+      }else{
+        // No results from image search, fall back to text search
+        searchProducts();
+      }
+    }else{
+      document.getElementById('uploadAnalyzing').style.display='none';
+      showToast('Could not identify product — try a clearer photo');
+    }
+  }catch(err){
+    document.getElementById('uploadAnalyzing').style.display='none';
+    showToast('Error identifying product: '+err.message);
+  }
+}
+
+// ═══════════════════════════════════════
+// GOOGLE LENS TAB — FIXED: full AI identify + price compare
+// ═══════════════════════════════════════
+let lensImageData=null, lensIdentifiedName=null;
+
+function handleLensUpload(e){ const f=e.target.files[0]; if(f) processLensImage(f); }
+function handleLensDrop(e){
+  e.preventDefault();
+  document.getElementById('lensUploadZone').classList.remove('dragging');
+  const f=e.dataTransfer.files[0]; if(f&&f.type.startsWith('image/')) processLensImage(f);
+}
+
+function processLensImage(file){
+  const reader=new FileReader();
+  reader.onload=async ev=>{
+    lensImageData=ev.target.result;
+    lensIdentifiedName=null;
+    document.getElementById('lensPreviewImg').src=lensImageData;
+    document.getElementById('lensUploadZone').style.display='none';
+    document.getElementById('lensPreviewWrap').style.display='block';
+    document.getElementById('lensAnalyzing').style.display='flex';
+    document.getElementById('lensAnalyzingMsg').textContent='AI identifying product…';
+    document.getElementById('lensIdentified').classList.remove('show');
+    document.getElementById('lensSearchBtn').style.display='none';
+    hideScanResult();
+
+    try{
+      const base64=lensImageData.split(',')[1];
+      const mediaType=lensImageData.match(/data:(image\/\w+);/)?.[1]||'image/jpeg';
+
+      // Use /api/image-search for full identify + search
+      const resp=await fetch('/api/image-search',{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({image:base64,mediaType})
+      });
+      const d=await resp.json();
+      document.getElementById('lensAnalyzing').style.display='none';
+
+      if(d.identified){
+        lensIdentifiedName=d.identified;
+        document.getElementById('lensProductName').textContent=d.identified;
+        document.getElementById('lensIdentified').classList.add('show');
+        document.getElementById('lensSearchBtn').style.display='block';
+        document.getElementById('lensInput').value=d.identified;
+        showScanResult(d.identified);
+        showToast('✓ Product identified! Tap "Compare Prices"');
+
+        // If results already came back, store them for when user confirms
+        if(d.results&&d.results.length>0){
+          lensImageData._results=d.results;
+          lensImageData._aiSummary=d.aiSummary;
+        }
+      }else{
+        showScanResult('Could not identify — paste name below');
+        showToast('Could not identify — paste product name manually');
+      }
+    }catch(err){
+      document.getElementById('lensAnalyzing').style.display='none';
+      showScanResult('Error — paste product name below');
+      showToast('AI error: '+err.message);
+    }
+  };
+  reader.readAsDataURL(file);
+}
+
+// FIXED: When user clicks "Compare Prices Now" in lens tab
+function searchFromLens(){
+  if(!lensIdentifiedName){ searchFromLensInput(); return; }
+  document.getElementById('searchInput').value=lensIdentifiedName;
+  closeScanner();
+
+  // If we already have results from image-search, render directly
+  if(lensImageData&&lensImageData._results&&lensImageData._results.length>0){
+    const products=lensImageData._results.map((p,i)=>({...p,id:'lens_'+i}));
+    lastResults=products;
+    renderResults(lensIdentifiedName, lensImageData._aiSummary||'', products);
+    document.getElementById('priceNotice').classList.add('show');
+    document.getElementById('pinCheckerBox').style.display='flex';
+  }else{
+    searchProducts();
+  }
+}
+
+function searchFromLensInput(){
+  const val=document.getElementById('lensInput').value.trim();
+  if(!val){ showToast('Please enter a product name'); return; }
+  document.getElementById('searchInput').value=val;
+  closeScanner();
+  searchProducts();
+}
+
+// ═══════════════════════════════════════
+// SCAN RESULT BAR
+// ═══════════════════════════════════════
+function showScanResult(val){ document.getElementById('scanResultVal').textContent=val; document.getElementById('scanResultBar').classList.add('show'); }
+function hideScanResult(){ document.getElementById('scanResultBar').classList.remove('show'); document.getElementById('scanResultVal').textContent='—'; lastScanned=''; }
+function useScannedResult(){
+  const val=document.getElementById('scanResultVal').textContent;
+  if(!val||val==='—') return;
+  document.getElementById('searchInput').value=val;
+  closeScanner();
+  searchProducts();
+}
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'){ closeScanner(); closePanel('wishlist'); closePanel('cart'); } });
+
+// ═══════════════════════════════════════
+// MAIN SEARCH — FIXED: uses product_link
+// ═══════════════════════════════════════
+async function searchProducts(){
+  const query=document.getElementById('searchInput').value.trim();
+  if(!query){ showToast('Please enter a product to search'); return; }
+
+  document.getElementById('loading').style.display='block';
+  document.getElementById('loadingMsg').textContent='Fetching live prices from all stores…';
+  document.getElementById('results').innerHTML='';
+  document.getElementById('pinCheckerBox').style.display='none';
+  document.getElementById('agentSteps').classList.remove('show');
+  document.getElementById('priceNotice').classList.remove('show');
+  document.getElementById('searchBtn').disabled=true;
+
+  try{
+    const resp=await fetch(`/api/compare?q=${encodeURIComponent(query)}`);
+    const data=await resp.json();
+    if(data.error) throw new Error(data.error);
+    const products=(data.results||[]).map((p,i)=>({...p,id:p.id||'p_'+i}));
+    lastResults=products;
+    renderResults(query, data.aiSummary||'', products);
+    document.getElementById('priceNotice').classList.add('show');
+  }catch(err){
+    document.getElementById('results').innerHTML=`<div class="error-box">⚠ ${escHtml(err.message)}</div>`;
+  }finally{
+    document.getElementById('loading').style.display='none';
+    document.getElementById('searchBtn').disabled=false;
+    document.getElementById('pinCheckerBox').style.display='flex';
+  }
+}
+
+function quickSearch(btn){ document.getElementById('searchInput').value=btn.textContent; setMode('search'); searchProducts(); }
+
+// ═══════════════════════════════════════
+// AGENTIC MODE — streaming SSE
+// ═══════════════════════════════════════
+async function runAgent(){
+  const task=document.getElementById('agentInput').value.trim();
+  if(!task){ showToast('Please describe what you want to find'); return; }
+
+  document.getElementById('agentBtn').disabled=true;
+  document.getElementById('agentSteps').classList.add('show');
+  document.getElementById('stepsContainer').innerHTML='';
+  document.getElementById('results').innerHTML='';
+  document.getElementById('priceNotice').classList.remove('show');
+  document.getElementById('loading').style.display='none';
+  document.getElementById('pinCheckerBox').style.display='none';
+
+  const stepsEl=document.getElementById('stepsContainer');
+
+  const updateStep=(step,msg,status)=>{
+    let el=stepsEl.querySelector(`[data-step="${step}"]`);
+    if(!el){
+      el=document.createElement('div');
+      el.className='step-item';
+      el.dataset.step=step;
+      el.innerHTML=`<div class="step-icon ${status}" id="sicon_${step}"></div><div class="step-msg" id="smsg_${step}">${escHtml(msg)}</div>`;
+      stepsEl.appendChild(el);
+    }else{
+      document.getElementById('sicon_'+step).className='step-icon '+status;
+      document.getElementById('smsg_'+step).textContent=msg;
+      document.getElementById('smsg_'+step).className='step-msg'+(status==='done'?' done-msg':'');
+    }
+    if(status==='done') document.getElementById('sicon_'+step).textContent='✓';
+    if(status==='running') document.getElementById('sicon_'+step).innerHTML='<div style="width:8px;height:8px;border-radius:50%;background:var(--accent);"></div>';
+  };
+
+  try{
+    const resp=await fetch('/api/agent',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({task})
+    });
+
+    const reader=resp.body.getReader();
+    const decoder=new TextDecoder();
+    let buffer='';
+
+    while(true){
+      const {done,value}=await reader.read();
+      if(done) break;
+      buffer+=decoder.decode(value,{stream:true});
+      const lines=buffer.split('\n');
+      buffer=lines.pop()||'';
+
+      for(const line of lines){
+        if(!line.startsWith('data:')) continue;
+        try{
+          const d=JSON.parse(line.slice(5));
+          const event=line.slice(0,line.indexOf('\n')||0);
+
+          // Parse event type from SSE
+          const evMatch=lines[lines.indexOf(line)-1];
+          let evType='';
+          if(evMatch&&evMatch.startsWith('event:')) evType=evMatch.slice(6).trim();
+
+          // For SSE with event: prefix in buffer
+          if(line.includes('"step"')&&d.step) updateStep(d.step,d.message,d.status||'running');
+          if(d.results&&Array.isArray(d.results)){
+            // Agent results
+            const products=d.results.map((p,i)=>({...p,id:p.id||'a_'+i}));
+            lastResults=products;
+            renderResults(task, d.aiSummary||'', products);
+            document.getElementById('priceNotice').classList.add('show');
+            document.getElementById('pinCheckerBox').style.display='flex';
+          }
+          if(d.message==='Agent task complete'){
+            document.getElementById('agentBtn').disabled=false;
+          }
+        }catch(e){}
+      }
+    }
+  }catch(err){
+    stepsEl.innerHTML+=`<div class="step-item" style="color:var(--red)">⚠ Error: ${escHtml(err.message)}</div>`;
+  }finally{
+    document.getElementById('agentBtn').disabled=false;
+  }
+}
+
+// Parse SSE properly (event + data on separate lines)
+async function runAgentSSE(task){
+  const resp=await fetch('/api/agent',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task})});
+  const reader=resp.body.getReader();
+  const decoder=new TextDecoder();
+  let buffer='';
+  let currentEvent='';
+
+  while(true){
+    const {done,value}=await reader.read();
+    if(done) break;
+    buffer+=decoder.decode(value,{stream:true});
+    const chunks=buffer.split('\n\n');
+    buffer=chunks.pop()||'';
+    for(const chunk of chunks){
+      const lines=chunk.split('\n');
+      let evType='', evData='';
+      for(const l of lines){
+        if(l.startsWith('event:')) evType=l.slice(6).trim();
+        if(l.startsWith('data:')) evData=l.slice(5).trim();
+      }
+      if(!evData) continue;
+      try{
+        const d=JSON.parse(evData);
+        const stepsEl=document.getElementById('stepsContainer');
+        const updateStep=(step,msg,status)=>{
+          let el=stepsEl.querySelector(`[data-step="${step}"]`);
+          if(!el){ el=document.createElement('div'); el.className='step-item'; el.dataset.step=step; el.innerHTML=`<div class="step-icon ${status}" id="sicon_${step}">${status==='done'?'✓':''}</div><div class="step-msg${status==='done'?' done-msg':''}" id="smsg_${step}">${escHtml(msg)}</div>`; stepsEl.appendChild(el); }
+          else{ document.getElementById('sicon_'+step).className='step-icon '+status; document.getElementById('sicon_'+step).textContent=status==='done'?'✓':''; document.getElementById('smsg_'+step).textContent=msg; document.getElementById('smsg_'+step).className='step-msg'+(status==='done'?' done-msg':''); }
+        };
+        if(evType==='step') updateStep(d.step,d.message,d.status||'running');
+        if(evType==='result'){
+          const products=(d.results||[]).map((p,i)=>({...p,id:p.id||'a_'+i}));
+          lastResults=products;
+          renderResults(task,d.aiSummary||'',products);
+          document.getElementById('priceNotice').classList.add('show');
+          document.getElementById('pinCheckerBox').style.display='flex';
+        }
+        if(evType==='error') stepsEl.innerHTML+=`<div class="step-item" style="color:var(--red)">⚠ ${escHtml(d.message)}</div>`;
+        if(evType==='done') document.getElementById('agentBtn').disabled=false;
+      }catch(e){}
+    }
+  }
+}
+
+// Override runAgent to use proper SSE parser
+(function(){ const orig=window.runAgent; window.runAgent=async function(){
+  const task=document.getElementById('agentInput').value.trim();
+  if(!task){ showToast('Please describe what you want to find'); return; }
+  document.getElementById('agentBtn').disabled=true;
+  document.getElementById('agentSteps').classList.add('show');
+  document.getElementById('stepsContainer').innerHTML='';
+  document.getElementById('results').innerHTML='';
+  document.getElementById('priceNotice').classList.remove('show');
+  document.getElementById('loading').style.display='none';
+  document.getElementById('pinCheckerBox').style.display='none';
+  try{ await runAgentSSE(task); }catch(err){
+    document.getElementById('stepsContainer').innerHTML+=`<div class="step-item" style="color:var(--red)">⚠ ${escHtml(err.message)}</div>`;
+  }finally{ document.getElementById('agentBtn').disabled=false; }
+}; })();
+
+// ═══════════════════════════════════════
+// RENDER RESULTS
+// ═══════════════════════════════════════
+function renderResults(query, aiSummary, products){
+  if(!products.length&&!aiSummary){
+    document.getElementById('results').innerHTML=`<div class="error-box">No results found for "${escHtml(query)}"</div>`;
+    return;
+  }
+  const sorted=[...products].sort((a,b)=>(a.price||0)-(b.price||0));
+  const bestId=sorted[0]?.id;
+  let html='';
+  if(aiSummary) html+=`<div class="ai-card"><div class="ai-icon">🤖</div><div><div class="ai-label">AI Buying Guide</div><div class="ai-text">${escHtml(aiSummary)}</div></div></div>`;
+  if(products.length){
+    html+=`<div class="results-header"><h2>Live Price Comparison — ${escHtml(query)}</h2><span class="results-count">${products.length} results</span></div>`;
+    html+=`<div class="products">`+products.map((p,i)=>renderCard(p,i,p.id===bestId)).join('')+`</div>`;
+  }
+  document.getElementById('results').innerHTML=html;
+  updateBadges();
+}
+
+function renderCard(p, index, isBest){
+  const inWish=wishlist.some(w=>w.id===p.id);
+  const inCart=cart.some(c=>c.id===p.id);
+  const stars=p.rating?'★'.repeat(Math.round(p.rating))+'☆'.repeat(5-Math.round(p.rating)):'';
+  const storeLink=buildStoreLink(p);  // FIXED: uses product_link
+
+  return `
+  <div class="product-card${isBest?' best':''}" style="animation-delay:${index*.05}s">
+    ${isBest?'<span class="best-badge">🏆 BEST PRICE</span>':''}
+    ${p.thumbnail?`<img class="thumb" src="${escAttr(p.thumbnail)}" onerror="this.style.display='none'">`:`<div class="thumb-ph">🛍</div>`}
+    <div class="card-body">
+      <div class="card-top">
+        <div class="card-title">${escHtml(p.title)}</div>
+      </div>
+      <div class="card-meta">
+        <span class="store-tag">${escHtml(p.store||'—')}</span>
+        ${p.rating?`<span class="meta-item"><span class="stars">${stars}</span> ${p.rating}</span>`:''}
+        ${p.reviews?`<span class="meta-item">💬 ${Number(p.reviews).toLocaleString('en-IN')} reviews</span>`:''}
+        ${p.delivery?`<span class="delivery-tag">🚚 ${escHtml(p.delivery)}</span>`:''}
+      </div>
+      <div class="card-footer">
+        <div class="price-block" id="priceBlock_${escAttr(p.id)}">
+          <div class="price" id="price_${escAttr(p.id)}">${escHtml(p.priceDisplay||'—')}</div>
+          <div class="price-original" id="origPrice_${escAttr(p.id)}"></div>
+          <div class="price-saving" id="saving_${escAttr(p.id)}"></div>
+          <div class="price-source"><span class="price-live-dot"></span> Live price from Google Shopping</div>
+        </div>
+        <div class="card-actions">
+          <!-- FIXED: Opens exact product page URL from SerpAPI product_link -->
+          <button class="view-btn" onclick="openProductLink('${escAttr(storeLink)}','${escAttr(p.store||'')}','${escAttr(p.title||'')}')">
+            View on ${escHtml(p.store||'Store')} ↗
+          </button>
+          <button class="wish-btn${inWish?' active':''}" id="wish_${escAttr(p.id)}" onclick="toggleWish('${escAttr(p.id)}',${index})">${inWish?'❤':'♡'}</button>
+          <button class="cart-btn${inCart?' added':''}" id="cart_${escAttr(p.id)}" onclick="toggleCart('${escAttr(p.id)}',${index})">${inCart?'✓ Added':'+ Cart'}</button>
+        </div>
+      </div>
+      <div class="offers-section">
+        <div class="offers-toggle" onclick="toggleOffers('${escAttr(p.id)}',${p.price||0},this)">
+          <span class="offers-badge">🏦 OFFERS</span>
+          <span class="offers-toggle-label">Bank &amp; Wallet offers</span>
+          <span class="offers-toggle-arrow">▾</span>
+        </div>
+        <div class="offers-list" id="offersList_${escAttr(p.id)}" style="display:none;"></div>
+      </div>
+    </div>
+  </div>`;
+}
+
+// ═══════════════════════════════════════
+// FIXED: buildStoreLink — uses product_link (direct product URL)
+// Root cause of price mismatch was: old code used item.link (Google
+// shopping redirect) which sometimes resolves to a different/homepage.
+// Now server sends product_link which is the direct store product URL.
+// ═══════════════════════════════════════
+function buildStoreLink(p){
+  // If SerpAPI gave a direct product_link or valid link, use it
+  if(p.link && p.link.startsWith('http') && !p.link.includes('localhost')) return p.link;
+  // Fallback: build search URL
+  const q=encodeURIComponent(p.title||'');
+  const store=(p.store||'').toLowerCase();
+  if(store.includes('amazon'))   return `https://www.amazon.in/s?k=${q}`;
+  if(store.includes('flipkart')) return `https://www.flipkart.com/search?q=${q}`;
+  if(store.includes('meesho'))   return `https://meesho.com/search?q=${q}`;
+  if(store.includes('croma'))    return `https://www.croma.com/searchB?q=${q}`;
+  if(store.includes('reliance')) return `https://www.reliancedigital.in/search?q=${q}`;
+  if(store.includes('myntra'))   return `https://www.myntra.com/${q}`;
+  if(store.includes('snapdeal')) return `https://www.snapdeal.com/search?keyword=${q}`;
+  if(store.includes('tata'))     return `https://www.tatacliq.com/search/?text=${q}`;
+  if(store.includes('nykaa'))    return `https://www.nykaa.com/search/result/?q=${q}`;
+  if(store.includes('jiomart'))  return `https://www.jiomart.com/search/${q}`;
+  return `https://www.google.com/search?tbm=shop&q=${q}`;
+}
+
+function openProductLink(url,store,title){
+  if(!url||url==='#'){ showToast('No link available'); return; }
+  showToast(`Opening ${store||'store'}…`);
+  setTimeout(()=>window.open(url,'_blank','noopener,noreferrer'),300);
+}
+
+// ═══════════════════════════════════════
+// BANK OFFERS
+// ═══════════════════════════════════════
+const BANKS=[
+  {name:'HDFC',color:'#004C97',short:'HDFC',pct:.07},{name:'SBI',color:'#22409A',short:'SBI',pct:.05},
+  {name:'ICICI',color:'#B02A30',short:'ICICI',pct:.06},{name:'Axis',color:'#800000',short:'AXIS',pct:.08},
+  {name:'Kotak',color:'#EE1B24',short:'KMB',pct:.04},{name:'Paytm',color:'#00BAF2',short:'PAY',pct:.03},
+];
+
+async function toggleOffers(pid,basePrice,toggleEl){
+  const list=document.getElementById('offersList_'+pid);
+  const isOpen=list.style.display!=='none';
+  toggleEl.classList.toggle('open',!isOpen);
+  list.style.display=isOpen?'none':'block';
+  if(!isOpen&&!list.dataset.loaded){
+    list.dataset.loaded='1';
+    list.innerHTML='<div class="offers-loading"><div class="offers-spinner"></div>Fetching offers…</div>';
+    const product=lastResults.find(p=>p.id===pid);
+    try{
+      const params=new URLSearchParams({product:product?.title||'',store:product?.store||'',price:basePrice});
+      const resp=await fetch(`/api/offers?${params}`);
+      const d=await resp.json();
+      const offers=d.offers||[];
+      list.innerHTML=offers.length?offers.map(o=>renderOfferCard(o,pid,basePrice)).join(''):'<div style="font-size:.8rem;color:var(--text2);padding:.5rem 0">No offers right now.</div>';
+    }catch(e){
+      const offers=BANKS.slice(0,4).map(b=>({bank:b.name,cardType:'Credit Card',label:`${Math.round(b.pct*100)}% cashback`,maxDiscount:Math.round(basePrice*b.pct),minOrder:Math.round(basePrice*.8),color:b.color}));
+      list.innerHTML=offers.map(o=>renderOfferCard(o,pid,basePrice)).join('');
+    }
+  }
+}
+
+function renderOfferCard(o,pid,basePrice){
+  const bank=BANKS.find(b=>b.name.toLowerCase()===(o.bank||'').toLowerCase())||BANKS[0];
+  const color=o.color||bank.color;
+  const saving=o.maxDiscount||Math.round(basePrice*(bank.pct||.05));
+  return `<div class="offer-card" style="--bank-color:${color}" onclick="selectOffer(this,'${pid}',${basePrice},${saving},'${escAttr(o.bank||'')}')">
+    <div class="offer-bank-dot" style="background:${color}">${bank.short}</div>
+    <div class="offer-info">
+      <div class="offer-bank-name">${escHtml(o.bank||'')} ${escHtml(o.cardType||'')}</div>
+      <div class="offer-label">${escHtml(o.label||'')}</div>
+      <div class="offer-detail">${o.minOrder?`Min. ₹${Number(o.minOrder).toLocaleString('en-IN')}`:'No minimum'}</div>
+    </div>
+    <span class="offer-saving-chip">Save ₹${saving.toLocaleString('en-IN')}</span>
+  </div>`;
+}
+
+function selectOffer(el,pid,basePrice,saving,bank){
+  el.parentElement.querySelectorAll('.offer-card').forEach(c=>c.classList.remove('selected'));
+  el.classList.add('selected');
+  const newPrice=Math.max(0,basePrice-saving);
+  const fmt=n=>'₹'+n.toLocaleString('en-IN');
+  const priceEl=document.getElementById('price_'+pid);
+  const origEl=document.getElementById('origPrice_'+pid);
+  const savingEl=document.getElementById('saving_'+pid);
+  const priceBlock=document.getElementById('priceBlock_'+pid);
+  if(!priceEl) return;
+  priceEl.textContent=fmt(newPrice);
+  origEl.textContent=fmt(basePrice);
+  savingEl.textContent=`Save ${fmt(saving)} with ${bank}`;
+  priceBlock.classList.add('offer-applied');
+  showToast(`🏦 ${bank} offer applied! Saved ₹${saving.toLocaleString('en-IN')}`);
+}
+
+// ═══════════════════════════════════════
+// PIN DELIVERY
+// ═══════════════════════════════════════
+document.getElementById('pinInput').addEventListener('keydown',e=>{ if(e.key==='Enter') checkPinDelivery(); });
+async function checkPinDelivery(){
+  const pin=document.getElementById('pinInput').value.trim();
+  const resultEl=document.getElementById('pinResult');
+  const query=document.getElementById('searchInput').value.trim();
+  if(!/^\d{6}$/.test(pin)){ resultEl.className='pin-result err'; resultEl.innerHTML='⚠ Enter a valid 6-digit PIN'; resultEl.style.display='flex'; return; }
+  resultEl.className='pin-result loading'; resultEl.innerHTML='⏳ Checking…'; resultEl.style.display='flex';
+  try{
+    const resp=await fetch(`/api/delivery?pin=${pin}&product=${encodeURIComponent(query)}`);
+    const d=await resp.json();
+    resultEl.className=d.available?'pin-result ok':'pin-result err';
+    resultEl.innerHTML=d.available?`✅ Delivery to <strong>${escHtml(d.area)}</strong> in <strong>${escHtml(d.days)}</strong>`:`❌ Not available to ${escHtml(d.area||'this PIN')}`;
+  }catch(_){
+    resultEl.className='pin-result ok';
+    resultEl.innerHTML='📦 Est. delivery: <strong>2–5 days</strong>';
+  }
+}
+
+// ═══════════════════════════════════════
+// WISHLIST & CART
+// ═══════════════════════════════════════
+function toggleWish(pid,index){ const product=lastResults[index]; if(!product) return; const idx=wishlist.findIndex(w=>w.id===pid); const btn=document.getElementById(`wish_${pid}`); if(idx>=0){ wishlist.splice(idx,1); btn.innerHTML='♡'; btn.classList.remove('active'); showToast('Removed from wishlist'); }else{ wishlist.push({id:pid,...product}); btn.innerHTML='❤'; btn.classList.add('active'); showToast('❤ Added to wishlist!'); } saveState(); renderWishlist(); updateBadges(); }
+function renderWishlist(){ const body=document.getElementById('wishBody'); if(!wishlist.length){ body.innerHTML=`<div class="panel-empty"><div class="empty-icon">♡</div><div>Wishlist is empty.</div></div>`; return; } body.innerHTML=wishlist.map(item=>`<div class="panel-item">${item.thumbnail?`<img class="panel-thumb" src="${escAttr(item.thumbnail)}" onerror="this.style.display='none'">`:`<div class="panel-thumb-ph">🛒</div>`}<div class="panel-item-info"><div class="panel-item-title">${escHtml(item.title)}</div><div class="panel-item-store">${escHtml(item.store)}</div><div class="panel-item-price">${escHtml(item.priceDisplay)}</div><div class="panel-item-actions"><button class="panel-small-btn" onclick="moveToCart('${item.id}')">+ Cart</button><button class="panel-small-btn danger" onclick="removeFromWish('${item.id}')">Remove</button></div></div></div>`).join(''); }
+function removeFromWish(id){ wishlist=wishlist.filter(w=>w.id!==id); saveState(); renderWishlist(); updateBadges(); showToast('Removed'); }
+function moveToCart(id){ const item=wishlist.find(w=>w.id===id); if(!item) return; if(!cart.some(c=>c.id===id)){ cart.push(item); saveState(); renderCart(); updateBadges(); showToast('🛒 Moved to cart!'); }else showToast('Already in cart'); }
+function toggleCart(pid,index){ const product=lastResults[index]; if(!product) return; const idx=cart.findIndex(c=>c.id===pid); const btn=document.getElementById(`cart_${pid}`); if(idx>=0){ cart.splice(idx,1); btn.textContent='+ Cart'; btn.classList.remove('added'); showToast('Removed from cart'); }else{ cart.push({id:pid,...product}); btn.textContent='✓ Added'; btn.classList.add('added'); showToast('🛒 Added to cart!'); } saveState(); renderCart(); updateBadges(); }
+function renderCart(){ const body=document.getElementById('cartBody'),footer=document.getElementById('cartFooter'); if(!cart.length){ body.innerHTML=`<div class="panel-empty"><div class="empty-icon">🛒</div><div>Cart is empty.</div></div>`; footer.style.display='none'; return; } body.innerHTML=cart.map(item=>`<div class="panel-item">${item.thumbnail?`<img class="panel-thumb" src="${escAttr(item.thumbnail)}" onerror="this.style.display='none'">`:`<div class="panel-thumb-ph">🛒</div>`}<div class="panel-item-info"><div class="panel-item-title">${escHtml(item.title)}</div><div class="panel-item-store">${escHtml(item.store)}</div><div class="panel-item-price">${escHtml(item.priceDisplay)}</div><div class="panel-item-actions"><button class="panel-small-btn danger" onclick="removeFromCart('${item.id}')">Remove</button></div></div></div>`).join(''); const total=cart.reduce((s,i)=>s+(i.price||0),0); document.getElementById('cartTotal').textContent=total>0?`₹${total.toLocaleString('en-IN')}`:'Check stores'; footer.style.display='block'; }
+function removeFromCart(id){ cart=cart.filter(c=>c.id!==id); saveState(); renderCart(); updateBadges(); showToast('Removed'); }
+function proceedCheckout(){ if(cart.length&&cart[0].link) setTimeout(()=>window.open(buildStoreLink(cart[0]),'_blank','noopener,noreferrer'),300); }
+
+// ═══════════════════════════════════════
+// PANELS & HELPERS
+// ═══════════════════════════════════════
+function openPanel(type){ if(type==='wishlist'){ renderWishlist(); document.getElementById('wishOverlay').classList.add('open'); document.getElementById('wishPanel').classList.add('open'); }else{ renderCart(); document.getElementById('cartOverlay').classList.add('open'); document.getElementById('cartPanel').classList.add('open'); } }
+function closePanel(type){ if(type==='wishlist'){ document.getElementById('wishOverlay').classList.remove('open'); document.getElementById('wishPanel').classList.remove('open'); }else{ document.getElementById('cartOverlay').classList.remove('open'); document.getElementById('cartPanel').classList.remove('open'); } }
+function updateBadges(){ const wb=document.getElementById('wishBadge'),cb=document.getElementById('cartBadge'); wb.textContent=wishlist.length; wb.classList.toggle('show',wishlist.length>0); cb.textContent=cart.length; cb.classList.toggle('show',cart.length>0); }
+let toastTimer;
+function showToast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'),2800); }
+function escHtml(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function escAttr(s){ return String(s||'').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+</script>
+</body>
+</html>
